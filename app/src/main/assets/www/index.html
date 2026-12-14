@@ -212,7 +212,7 @@ async function loginEmail(uname) {
   try { const d = await db.collection('logins').doc(uname).get({ source: 'server' }); if (d.exists && d.data().email) return d.data().email; } catch (e) {}
   return toEmail(uname);
 }
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const toEmail = u => (u.includes('@') ? u : u + '@' + EMAIL_DOMAIN).trim().toLowerCase();
 const local = { get(k, d) { try { const v = localStorage.getItem('cnd.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cnd.' + k, JSON.stringify(v)); } catch (e) {} } };
 const DEF_PARAMS = { rate: 10, alokasi: 90, dimuka: 5, admin: 5, koord: 5, lainPen: 6, lainPra: 5, usiaMaks: 65, usiaLunas: 75, plafonMaks: 600000000, plafonMaksJanda: 100000000, blokirDefault: 2, graceOn: true, graceMaks: 48 };
@@ -231,19 +231,21 @@ function initFirebase() {
   auth = firebase.auth(); db = firebase.firestore();
   try { db.enablePersistence({ synchronizeTabs: false }).catch(() => {}); } catch (e) {}
   db.collection('config').doc('setup').onSnapshot(d => { SETUP_DONE = d.exists; if (!ME) render(true); }, () => { SETUP_DONE = true; });
-  auth.onAuthStateChanged(u => {
+  ON_AUTH = u => {
+    if (u && SETUP_BUSY) return; // admin pertama sedang ditulis: pendengar akun dipasang setelah dokumennya ada
     stopListeners(); ME = null; USERS = []; SIMS = []; LOG = []; TIFS = []; NAS = []; READY.sims = false; READY.tif = false;
     if (!u) { READY.auth = true; return render(); }
     unsub.push(db.collection('users').doc(u.uid).onSnapshot(d => {
       const first = !ME;
-      if (!d.exists) { READY.auth = true; LOGIN_MSG = 'Akun ini belum terdaftar di aplikasi. Hubungi admin.'; return auth.signOut(); }
+      if (!d.exists) { if (SETUP_BUSY) return; READY.auth = true; LOGIN_MSG = 'Akun ini belum terdaftar di aplikasi. Hubungi admin.'; return auth.signOut(); }
       const data = d.data();
       if (!data.aktif) { READY.auth = true; LOGIN_MSG = data.dihapus ? 'Akun sudah dihapus. Hubungi admin.' : data.movedTo ? 'Password akun Anda sudah diubah oleh admin. Silakan masuk dengan password baru.' : 'Akun dinonaktifkan. Hubungi admin.'; return auth.signOut(); }
       ME = Object.assign({ uid: u.uid }, data); READY.auth = true;
       if (first && PENDING_LOGIN_LOG) { PENDING_LOGIN_LOG = false; addLog('Login', 'Masuk ke aplikasi', data.role === 'admin' ? 'Admin' : 'Staff Mitra'); }
       if (first) { startListeners(); startTifWatch(); if (!location.hash || location.hash === '#login') go('home'); else render(); }
     }, err => { READY.auth = true; LOGIN_MSG = 'Gagal memuat akun: ' + err.message; auth.signOut(); }));
-  });
+  };
+  auth.onAuthStateChanged(ON_AUTH);
 }
 let TIF_ERR = '';
 function errText(err) {
@@ -306,7 +308,7 @@ function startListeners() {
 const LIVE = ['nas', 'nasd', 'a-target', 'home', 'riwayat', 'notif', 'admin', 'a-sim', 'a-lap', 'a-log', 'a-user', 'a-tifst', 'hasil', 'jadwal', 'cetak', 'tif', 'tifd', 'a-nas', 'a-nasd'];
 function refresh() { const r = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home'; if (ME && LIVE.includes(r) && !document.querySelector('.sheet')) render(true); }
 const userName = uid => { const u = USERS.find(x => x.uid === uid); return u ? u.nama + (u.dihapus ? ' (akun dihapus)' : '') : null; };
-let LOGIN_MSG = '', PENDING_LOGIN_LOG = false;
+let LOGIN_MSG = '', PENDING_LOGIN_LOG = false, SETUP_BUSY = false, ON_AUTH = null;
 function addLog(kind, what, detail) { if (!db || !auth.currentUser) return; db.collection('logs').doc().set({ t: Date.now(), uid: auth.currentUser.uid, who: ME ? ME.nama : '-', kind, what, detail: detail || '' }).catch(() => {}); }
 
 /* ---------- helpers ---------- */
@@ -577,11 +579,27 @@ routes.login = () => {
     if (!/^[a-z0-9._-]{3,30}$/.test(uname) && !uname.includes('@')) return err('Username 3–30 karakter: huruf kecil, angka, titik, garis bawah atau strip.');
     try {
       if (setup) {
-        const cred = await auth.createUserWithEmailAndPassword(toEmail(uname), f.p.value);
+        // Admin pertama: akun login dibuat, lalu dokumen pengguna + penanda setup ditulis. SETUP_BUSY mencegah
+        // pendengar akun menganggap akun "belum terdaftar" dan keluar selama dokumennya belum tertulis.
+        SETUP_BUSY = true;
+        let cred;
+        try { cred = await auth.createUserWithEmailAndPassword(toEmail(uname), f.p.value); }
+        catch (x) {
+          if (x && x.code === 'auth/email-already-in-use') {
+            // Percobaan sebelumnya sempat membuat akun login tetapi gagal menulis dokumen: lanjutkan dengan akun yang sama.
+            try { cred = await auth.signInWithEmailAndPassword(toEmail(uname), f.p.value); }
+            catch (y) { SETUP_BUSY = false; return err('Username ini sudah ada di Firebase Authentication dengan password lain. Hapus user itu di Firebase Console › Authentication › Users, lalu coba lagi.'); }
+          } else { SETUP_BUSY = false; throw x; }
+        }
         const uid = cred.user.uid, batch = db.batch();
         batch.set(db.collection('users').doc(uid), { username: uname, nama: f.nama.value.trim(), role: 'admin', aktif: true, dibuat: Date.now() });
         batch.set(db.collection('config').doc('setup'), { admin: uid, t: Date.now() });
-        await batch.commit();
+        try { await batch.commit(); }
+        catch (x) {
+          SETUP_BUSY = false; await auth.signOut().catch(() => {});
+          return err('Gagal menyimpan data admin (' + ((x && x.code) || 'error') + '): ' + ((x && x.message) || '') + (/permission/.test((x && x.code) || '') ? ' Periksa aturan Firestore: tempel isi firestore.rules lalu Publish.' : ''));
+        }
+        SETUP_BUSY = false; ON_AUTH(auth.currentUser); // pasang pendengar akun sekarang setelah dokumen admin tertulis
         await db.collection('config').doc('params').set(DEF_PARAMS).catch(() => {});
         await db.collection('config').doc('tpl').set(DEF_TPL).catch(() => {});
         addLog('Pengguna', 'Admin pertama dibuat', f.nama.value.trim());
