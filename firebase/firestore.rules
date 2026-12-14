@@ -1,0 +1,118 @@
+rules_version = '2';
+
+// Aturan keamanan Firestore untuk aplikasi Simulasi CND x Aladin (proyek Firebase cnd-aladin).
+// Tempel seluruh isi file ini di Firebase Console › Firestore Database › Rules, lalu klik Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function profile() { return get(userPath(request.auth.uid)).data; }
+    function isActive() { return signedIn() && exists(userPath(request.auth.uid)) && profile().aktif == true; }
+    function isAdmin() { return isActive() && profile().role == 'admin'; }
+    function setupDone() { return exists(/databases/$(database)/documents/config/setup); }
+    function tifTutup() {
+      return exists(/databases/$(database)/documents/config/tifStatus)
+        && get(/databases/$(database)/documents/config/tifStatus).data.mode == 'maintenance';
+    }
+
+    // Penanda bahwa admin pertama sudah dibuat. Boleh dibaca siapa saja
+    // agar layar login tahu apakah perlu menampilkan "Buat akun admin pertama".
+    match /config/setup {
+      allow read: if true;
+      allow create: if signedIn() && !setupDone()
+        && request.resource.data.admin == request.auth.uid
+        && getAfter(userPath(request.auth.uid)).data.role == 'admin';
+      allow update, delete: if false;
+    }
+
+    // Parameter produk, template cetak, pengumuman update (update), pasangan nama marketing (mktmap):
+    // dibaca semua pengguna aktif, diubah admin saja.
+    match /config/{doc} {
+      allow read: if isActive();
+      allow write: if isAdmin() && doc != 'setup';
+    }
+
+    match /users/{uid} {
+      allow read: if isActive() && (uid == request.auth.uid || isAdmin());
+      allow create: if
+        // admin pertama (hanya sekali, bersamaan dengan config/setup)
+        (signedIn() && uid == request.auth.uid && !setupDone()
+          && getAfter(/databases/$(database)/documents/config/setup).data.admin == uid
+          && request.resource.data.role == 'admin' && request.resource.data.aktif == true)
+        // pengguna baru dibuat oleh admin
+        || (isAdmin() && request.resource.data.role in ['staff', 'admin']);
+      allow update: if isAdmin()
+        || (uid == request.auth.uid && isActive()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama', 'foto', 'fotoT'])
+            && (!('foto' in request.resource.data) || (request.resource.data.foto is string && request.resource.data.foto.size() < 200000)));
+      allow delete: if false;
+    }
+
+    // Email login aktif per username. Dipakai saat admin mengganti password staff:
+    // akun login dipindah ke email baru. Dibaca per username saat login (tanpa daftar), ditulis admin.
+    match /logins/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    match /sims/{id} {
+      // v1.4.2: simulasi yang berkasnya sudah diajukan dikunci (kolom kunci terisi)
+      function locked() { return resource.data.get('kunci', null) != null; }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
+      allow create: if isActive() && request.resource.data.by == request.auth.uid
+        && request.resource.data.get('kunci', null) == null;
+      // Staff boleh mengedit simulasinya sendiri bila belum terkunci (tanpa mengubah pemilik, waktu dibuat, atau kunci).
+      // Simulasi terkunci: staff hanya boleh menyembunyikan (dismissed); admin hanya boleh mengubah kunci, log kunci,
+      // dismissed, dan pemilik (pindah akun saat ganti password).
+      allow update: if (isAdmin() && (!locked() || changed().hasOnly(['kunci', 'kunciLog', 'dismissed', 'by'])))
+        || (isActive() && resource.data.by == request.auth.uid
+            && (locked() ? changed().hasOnly(['dismissed'])
+                : changed().hasOnly(['dismissed', 'inp', 'ok', 'reasons', 'hint', 'terima', 'diubah', 'diubahOleh'])));
+      allow delete: if isAdmin() && !locked();
+    }
+
+    // Perjalanan nasabah (v1.4.0): ringkasan minimal dari Capital (tanpa NIK/alamat/rekening).
+    // Admin menulis; staff hanya membaca miliknya dan boleh menandai sudah dilihat (seen).
+    match /nasabah/{id} {
+      allow read: if isActive() && (isAdmin() || resource.data.by == request.auth.uid);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isActive() && resource.data.by == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']));
+    }
+
+    match /logs/{id} {
+      allow read: if isAdmin();
+      allow create: if isActive() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Pengajuan TIF: staff membuat dan melihat miliknya; admin melihat semua,
+    // mengunggah capture dan mengubah status.
+    match /tif/{id} {
+      allow read: if isActive() && (resource.data.by == request.auth.uid || isAdmin());
+      allow create: if isActive() && (isAdmin() || !tifTutup())
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.status == 'Diproses'
+        && request.resource.data.nik is string && request.resource.data.nik.size() == 16;
+      allow update: if isAdmin()
+        || (isActive() && resource.data.by == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']));
+      allow delete: if isAdmin();
+
+      match /files/{file} {
+        // Staff baru bisa membuka capture setelah admin menekan "Kirim ke staff" (status Selesai)
+        allow read: if isAdmin() || (isActive()
+          && get(/databases/$(database)/documents/tif/$(id)).data.by == request.auth.uid
+          && get(/databases/$(database)/documents/tif/$(id)).data.status == 'Selesai');
+        allow create, update: if isAdmin() && file in ['flagging', 'estimasi']
+          && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+        // v1.4.0: admin menghapus gambar TIF lama otomatis (hemat penyimpanan)
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}

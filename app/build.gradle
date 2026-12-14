@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'id.cnd.simulasi'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "id.cnd.aladin"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    // Kunci tanda tangan tetap (dari GitHub Secrets) supaya update bisa dipasang di atas versi lama.
+    // Tanpa secret, build memakai kunci debug bawaan (seperti sebelumnya).
+    signingConfigs {
+        fixed {
+            def ks = System.getenv("CND_KEYSTORE")
+            if (ks != null && new File(ks).exists()) {
+                storeFile file(ks)
+                storePassword System.getenv("CND_KEYSTORE_PASS")
+                keyAlias System.getenv("CND_KEY_ALIAS") ?: "cnd"
+                keyPassword System.getenv("CND_KEYSTORE_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (System.getenv("CND_KEYSTORE") != null && new File(System.getenv("CND_KEYSTORE")).exists()) signingConfig signingConfigs.fixed
+        }
+        release {
+            minifyEnabled false
+            // Untuk rilis Play Store: tambahkan signingConfig dengan keystore Anda sendiri.
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Samakan versi kotlin-stdlib (menghindari duplicate class jdk7/jdk8)
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
