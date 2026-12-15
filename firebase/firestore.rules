@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Aturan keamanan Firestore untuk aplikasi Simulasi CND x Aladin (proyek Firebase cnd-aladin).
+// Aturan keamanan Firestore untuk aplikasi MVP x Aladin (proyek Firebase cnd-aladin).
 // Tempel seluruh isi file ini di Firebase Console › Firestore Database › Rules, lalu klik Publish.
 service cloud.firestore {
   match /databases/{database}/documents {

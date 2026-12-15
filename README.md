@@ -1,4 +1,4 @@
-# Simulasi CND x Aladin — Aplikasi Android
+# MVP x Aladin — Aplikasi Android
 
 Kalkulator kredit pensiun (Product 5 · Fronting) untuk mitra Bank Aladin Syariah, dengan rumus yang dicocokkan
 dengan kalkulator mitra Aladin di calc.capbnk.net. Data tersimpan di Firebase proyek `cnd-aladin` (terpisah dari

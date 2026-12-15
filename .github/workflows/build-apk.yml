@@ -62,5 +62,5 @@ jobs:
           if gh release view "v$VER" >/dev/null 2>&1; then
             gh release upload "v$VER" SimulasiAladin.apk --clobber
           else
-            gh release create "v$VER" SimulasiAladin.apk --title "Simulasi CND x Aladin $VER" --notes "APK versi $VER. Pasang di atas versi sebelumnya (tidak perlu menghapus aplikasi)." --latest
+            gh release create "v$VER" SimulasiAladin.apk --title "MVP x Aladin $VER" --notes "APK versi $VER. Pasang di atas versi sebelumnya (tidak perlu menghapus aplikasi)." --latest
           fi

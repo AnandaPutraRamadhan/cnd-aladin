@@ -159,7 +159,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 File dir = new File(getCacheDir(), "updates");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("folder");
-                File f = new File(dir, "SimulasiCND.apk");
+                File f = new File(dir, "MVPAladin.apk");
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(20000);
@@ -320,11 +320,11 @@ public class MainActivity extends AppCompatActivity {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
                     v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                    v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/SimulasiCND");
+                    v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MVPAladin");
                     Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
                     if (uri == null) throw new Exception("MediaStore");
                     try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(bytes); }
-                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di Galeri › Pictures/SimulasiCND", Toast.LENGTH_LONG).show());
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di Galeri › Pictures/MVPAladin", Toast.LENGTH_LONG).show());
                 } else {
                     Uri uri = cacheFile(name, bytes);
                     Intent i = new Intent(Intent.ACTION_SEND);
@@ -374,7 +374,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Simpan file ke HP: gambar ke Pictures/SimulasiCND, PDF ke Download/SimulasiCND.
+        // Simpan file ke HP: gambar ke Pictures/MVPAladin, PDF ke Download/MVPAladin.
         @JavascriptInterface
         public void saveFile(String fileName, String mime, String base64) {
             try {
@@ -385,12 +385,12 @@ public class MainActivity extends AppCompatActivity {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                     v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, (isImage ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/SimulasiCND");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, (isImage ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/MVPAladin");
                     Uri col = isImage ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                     Uri uri = getContentResolver().insert(col, v);
                     if (uri == null) throw new Exception("MediaStore");
                     try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(bytes); }
-                    final String where = isImage ? "Galeri › Pictures/SimulasiCND" : "Download/SimulasiCND";
+                    final String where = isImage ? "Galeri › Pictures/MVPAladin" : "Download/MVPAladin";
                     runOnUiThread(() -> Toast.makeText(MainActivity.this, "Tersimpan di " + where, Toast.LENGTH_LONG).show());
                 } else {
                     Uri uri = cacheFile(name, bytes);

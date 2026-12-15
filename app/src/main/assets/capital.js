@@ -1,4 +1,4 @@
-/* Simulasi CND x Aladin — otomatisasi baca-saja di calc.capbnk.net (dijalankan CapitalActivity).
+/* MVP x Aladin — otomatisasi baca-saja di calc.capbnk.net (dijalankan CapitalActivity).
    Aturan: TIDAK pernah menekan SAVE/Submit/Approve/Delete. Form Pengajuan TIF hanya DIISI; SAVE ditekan admin.
    Data yang dibaca: Report TIF (hasil & 2 capture) dan Data Approval (tabel + Nama Marketing Mitra/catatan). */
 (function () {

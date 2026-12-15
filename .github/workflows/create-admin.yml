@@ -65,7 +65,7 @@ jobs:
               print('Kemungkinan: aturan keamanan belum di-Publish, atau admin pertama sudah pernah dibuat.'); sys.exit(1)
           i = lambda n: {'integerValue': str(n)}
           params = {'rate': i(10), 'alokasi': i(90), 'dimuka': i(5), 'admin': i(5), 'koord': i(5), 'lainPen': i(6), 'lainPra': i(5), 'usiaMaks': i(65), 'usiaLunas': i(75), 'plafonMaks': i(600000000), 'blokirDefault': i(2), 'graceOn': {'booleanValue': True}}
-          tpl = {'judul': s('SIMULASI KREDIT PENSIUN'), 'label': s('CND'), 'versi': s('Product 5'), 'adminNominal': i(250000), 'showGrace': {'booleanValue': True}, 'showTmt': {'booleanValue': True}, 'showFoot': {'booleanValue': True}}
+          tpl = {'judul': s('SIMULASI KREDIT PENSIUN'), 'label': s('MVP'), 'versi': s('Product 5'), 'adminNominal': i(250000), 'showGrace': {'booleanValue': True}, 'showTmt': {'booleanValue': True}, 'showFoot': {'booleanValue': True}}
           r = post(commit, {'writes': [{'update': {'name': f'{base}/config/params', 'fields': params}}, {'update': {'name': f'{base}/config/tpl', 'fields': tpl}}]}, tok)
           print('Parameter awal:', 'tersimpan' if not r.get('_error') else 'gagal (bisa diisi dari aplikasi)')
           print('Selesai: akun admin pertama berhasil dibuat. Silakan login di aplikasi.')
